@@ -63,5 +63,147 @@
     "femmes": 205,
     "documents_du_type": 132,
     "age_moyen_du_service": 60.6
+  },
+  "C": {
+    "index_fr": "cr_irc",
+    "documents_brut": 427,
+    "documents_fr": 427,
+    "analyse": [
+      "insufisanc",
+      "renal",
+      "chron",
+      "est",
+      "agrav"
+    ],
+    "analyse_recherche": [
+      "insufisanc",
+      "malad",
+      "irc",
+      "renal",
+      "chron",
+      "renal",
+      "chron"
+    ],
+    "q1": 295,
+    "q2": 49,
+    "q3": 12,
+    "q4_brut": 33,
+    "q4_fr": 241,
+    "q5_total": 241,
+    "q5_service_tete": "Néphrologie",
+    "q5_service_tete_n": 52,
+    "q5_age_moyen": 61.3,
+    "q5_patients": 148,
+    "q5_par_jour": {
+      "2026-11-30": 43,
+      "2026-12-01": 47,
+      "2026-12-02": 40,
+      "2026-12-03": 58,
+      "2026-12-04": 53
+    },
+    "q6_id": "CR72089",
+    "requetes": {
+      "Q1": {
+        "query": {
+          "match": {
+            "texte": "insuffisance rénale chronique"
+          }
+        }
+      },
+      "Q2": {
+        "query": {
+          "match_phrase": {
+            "texte": "insuffisance rénale chronique"
+          }
+        }
+      },
+      "Q3": {
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "match_phrase": {
+                  "texte": "insuffisance rénale chronique"
+                }
+              }
+            ],
+            "filter": [
+              {
+                "term": {
+                  "service": "Néphrologie"
+                }
+              },
+              {
+                "range": {
+                  "date": {
+                    "gte": "2026-12-01"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "Q4": {
+        "query": {
+          "match": {
+            "texte": "IRC"
+          }
+        }
+      },
+      "Q5": {
+        "size": 0,
+        "query": {
+          "match_phrase": {
+            "texte": "insuffisance rénale chronique"
+          }
+        },
+        "aggs": {
+          "par_service": {
+            "terms": {
+              "field": "service",
+              "size": 20
+            }
+          },
+          "age_moyen": {
+            "avg": {
+              "field": "age"
+            }
+          },
+          "patients": {
+            "cardinality": {
+              "field": "patient_id"
+            }
+          },
+          "par_jour": {
+            "date_histogram": {
+              "field": "date",
+              "calendar_interval": "day",
+              "time_zone": "Europe/Paris"
+            }
+          }
+        }
+      },
+      "Q6": {
+        "size": 1,
+        "query": {
+          "match_phrase": {
+            "texte": "insuffisance rénale chronique"
+          }
+        },
+        "sort": [
+          {
+            "date": {
+              "order": "desc"
+            }
+          },
+          {
+            "id": {
+              "order": "asc"
+            }
+          }
+        ]
+      }
+    }
   }
 }
