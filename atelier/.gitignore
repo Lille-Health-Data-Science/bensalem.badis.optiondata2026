@@ -1,0 +1,7 @@
+.venv/
+.venv-airflow/
+.airflow/
+travail/
+__pycache__/
+*.pyc
+.installation_*.log

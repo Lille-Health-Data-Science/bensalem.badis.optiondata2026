@@ -1,0 +1,4 @@
+# Environnement des scripts (parties A, C et D) :  .venv
+opensearch-py>=3.0
+pandas>=2.0
+edsnlp==0.24.0

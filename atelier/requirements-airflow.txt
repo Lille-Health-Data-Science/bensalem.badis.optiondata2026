@@ -1,0 +1,4 @@
+# Environnement d'Airflow (partie B) :  .venv-airflow   (Airflow 3.3.2 est installé à part, avec ses contraintes)
+opensearch-py>=3.0
+pandas>=2.0
+pandera[pandas]>=0.24

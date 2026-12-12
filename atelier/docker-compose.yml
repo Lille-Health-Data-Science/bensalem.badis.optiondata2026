@@ -1,0 +1,12 @@
+# OpenSearch 3.8.0 pour l'atelier (un nœud, sécurité désactivée : données fictives uniquement).
+# Lancer :  docker compose up -d        Arrêter :  docker compose down
+services:
+  opensearch:
+    image: opensearchproject/opensearch:3.8.0
+    environment:
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true
+      - DISABLE_INSTALL_DEMO_CONFIG=true
+      - OPENSEARCH_JAVA_OPTS=-Xms1g -Xmx1g
+    ports: ["9200:9200"]
+    restart: unless-stopped
