@@ -205,5 +205,23 @@
         ]
       }
     }
+  },
+  "D": {
+    "documents": 427,
+    "statuts": {
+      "affirme": 126,
+      "nie": 60,
+      "familial": 40,
+      "hypothese": 15,
+      "absent": 186
+    },
+    "affirmes_service": 41,
+    "mot_cle_precision": 0.538,
+    "mot_cle_rappel": 1.0,
+    "nlp_precision": 0.933,
+    "nlp_rappel": 1.0,
+    "patients_affirmes": 73,
+    "patients_non_codes": 28,
+    "taux_non_codes": 0.384
   }
 }
