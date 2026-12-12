@@ -21,12 +21,13 @@ from commun import (INDEX_BRUT, JOURS, MAPPING_BRUT, RENDU, REPRISE, SERVICES, T
 
 PARIS = "Europe/Paris"
 SOURCE = "mes_donnees"       # mettre "reprise" si votre partie A ne fonctionne pas (voir SUJET.md)
-SEUIL_REJETS = None          # B1 : le seuil de votre fiche de mission
+SEUIL_REJETS = 0.30          # B1 : le seuil de votre fiche de mission (30 %)
 
 
 def jour_traite(logical_date) -> str:
     """Le jour d'export traité par une exécution, au format AAAA-MM-JJ (heure de Paris)."""
-    raise NotImplementedError("B2 : le jour traité, d'après logical_date et la règle de votre fiche de mission")
+    dt_paris = pendulum.instance(logical_date).in_timezone(PARIS)
+    return dt_paris.format("YYYY-MM-DD")
 
 
 def alerter(context):
@@ -39,13 +40,20 @@ def alerter(context):
         f.write(message + "\n")
 
 
-# B3 : planification (horaire de votre fiche, fuseau de Paris), start_date et end_date pour traiter exactement
-#      les cinq exports, rattrapage des exécutions passées, une seule exécution à la fois,
-#      retries, délai entre deux essais et alerte en cas d'échec définitif.
-@dag(dag_id="atelier_cr",
-     schedule=None,
-     start_date=pendulum.datetime(2026, 11, 30, tz=PARIS),
-     tags=["atelier"])
+@dag(
+    dag_id="atelier_cr",
+    schedule=CronTriggerTimetable("15 23 * * *", timezone=PARIS),
+    start_date=pendulum.datetime(2026, 11, 30, 23, 15, tz=PARIS),
+    end_date=pendulum.datetime(2026, 12, 4, 23, 15, tz=PARIS),
+    catchup=True,
+    max_active_runs=1,
+    default_args={
+        "retries": 3,
+        "retry_delay": timedelta(seconds=20),
+        "on_failure_callback": alerter,
+    },
+    tags=["atelier"],
+)
 def atelier_cr():
 
     @task
@@ -70,10 +78,25 @@ def atelier_cr():
 
         c = json.loads((TRAVAIL / jour / "compteurs.json").read_text())
         df = pd.DataFrame(lire_ndjson(TRAVAIL / jour / "documents.ndjson"))
-        raise NotImplementedError(
-            "B4 : (1) échouer si la part de lignes rejetées (json, patient inconnu, texte absent) dépasse le seuil ; "
-            "(2) schéma Pandera : id unique, patient_id « P0000 », service connu, date du jour, âge de 0 à 120, "
-            "sexe F ou M, texte non vide")
+
+        nb_rejets = c["json"] + c["patient_inconnu"] + c["texte_absent"]
+        taux_rejets = nb_rejets / c["lignes"] if c["lignes"] > 0 else 0.0
+        if taux_rejets > SEUIL_REJETS:
+            raise ValueError(f"Porte qualité échouée le {jour} : {taux_rejets:.1%} de rejets (> {SEUIL_REJETS:.0%})")
+
+        schema = pa.DataFrameSchema(
+            {
+                "id": pa.Column(str, unique=True, nullable=False),
+                "patient_id": pa.Column(str, checks=pa.Check.str_matches(r"^P\d{4}$"), nullable=False),
+                "service": pa.Column(str, checks=pa.Check.isin(SERVICES), nullable=False),
+                "type_code": pa.Column(str, nullable=False),
+                "date": pa.Column(str, checks=pa.Check.str_startswith(jour), nullable=False),
+                "age": pa.Column(int, checks=pa.Check.in_range(0, 120), nullable=False),
+                "sexe": pa.Column(str, checks=pa.Check.isin(["F", "M"]), nullable=False),
+                "texte": pa.Column(str, checks=pa.Check(lambda s: s.str.strip().str.len() > 0), nullable=False),
+            }
+        )
+        schema.validate(df)
         return jour
 
     @task
@@ -84,10 +107,26 @@ def atelier_cr():
         os_ = client()
         if not os_.indices.exists(index=INDEX_BRUT):
             os_.indices.create(index=INDEX_BRUT, body=MAPPING_BRUT)
+
+        tous_remplaces = set()
+        for fichier in sorted(TRAVAIL.glob("*/documents.ndjson")):
+            for d in lire_ndjson(fichier):
+                if d.get("remplace"):
+                    tous_remplaces.add(d["remplace"])
+
         documents = lire_ndjson(TRAVAIL / jour / "documents.ndjson")
-        raise NotImplementedError(
-            "B5 : indexer par lots avec un _id qui rend la tâche rejouable, retirer les documents remplacés, "
-            "rafraîchir l'index")
+        actions = []
+        for doc in documents:
+            if doc["id"] not in tous_remplaces:
+                actions.append({"_op_type": "index", "_index": INDEX_BRUT, "_id": doc["id"], "_source": doc})
+
+        for remplace_id in tous_remplaces:
+            actions.append({"_op_type": "delete", "_index": INDEX_BRUT, "_id": remplace_id})
+
+        if actions:
+            helpers.bulk(os_, actions, raise_on_error=False)
+
+        os_.indices.refresh(index=INDEX_BRUT)
         return jour
 
     @task
@@ -96,7 +135,6 @@ def atelier_cr():
         os_ = client()
         os_.indices.refresh(index=INDEX_BRUT)
         total = os_.count(index=INDEX_BRUT)["count"]
-        # Attendu : tous les documents valides déjà extraits, moins ceux qui ont été remplacés
         ids, remplaces = set(), set()
         for fichier in sorted(TRAVAIL.glob("*/documents.ndjson")):
             for d in lire_ndjson(fichier):
@@ -121,9 +159,13 @@ def atelier_cr():
 le_dag = atelier_cr()
 
 if __name__ == "__main__":
-    # Secours sans l'interface :  python dags/atelier_cr.py               les cinq exécutions, dans l'ordre
-    #                             python dags/atelier_cr.py 2026-12-02    seulement l'exécution lancée ce jour-là
-    EXECUTIONS = []      # B6 : vos cinq logical_date, par exemple pendulum.datetime(2026, 11, 30, 21, 45, tz=PARIS)
+    EXECUTIONS = [
+        pendulum.datetime(2026, 11, 30, 23, 15, tz=PARIS),
+        pendulum.datetime(2026, 12, 1, 23, 15, tz=PARIS),
+        pendulum.datetime(2026, 12, 2, 23, 15, tz=PARIS),
+        pendulum.datetime(2026, 12, 3, 23, 15, tz=PARIS),
+        pendulum.datetime(2026, 12, 4, 23, 15, tz=PARIS),
+    ]
     for quand in EXECUTIONS:
         if not sys.argv[1:] or quand.format("YYYY-MM-DD") in sys.argv[1:]:
             le_dag.test(logical_date=quand)
